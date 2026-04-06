@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Mustang Fleet · Western University</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif;
+    background: #f2f2f7;
+    color: #111;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  .header {
+    position: sticky; top: 0; z-index: 1000;
+    background: rgba(255,255,255,0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid #e5e7eb;
+    height: 52px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 28px;
+  }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .header-title { font-size: 13px; font-weight: 600; color: #111; }
+  .header-divider { width: 1px; height: 14px; background: #d1d5db; }
+  .header-sub { font-size: 12px; color: #9ca3af; }
+  .header-right { display: flex; align-items: center; gap: 14px; }
+  .alert-badge {
+    display: flex; align-items: center; gap: 5px;
+    background: #fff1f2; color: #ff3b30;
+    border-radius: 99px; padding: 3px 11px;
+    font-size: 11px; font-weight: 500;
+  }
+  .alert-dot { width: 5px; height: 5px; border-radius: 50%; background: #ff3b30; }
+  .live-time { font-size: 11px; color: #9ca3af; }
+  .live-indicator { color: #34c759; font-weight: 500; }
+
+  /* LAYOUT */
+  .container { max-width: 1360px; margin: 0 auto; padding: 22px 28px; }
+  .stats-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 20px; }
+  .main-grid { display: grid; grid-template-columns: 1fr 308px; gap: 18px; }
+  .left-col { display: flex; flex-direction: column; gap: 16px; }
+  .right-col { display: flex; flex-direction: column; gap: 14px; }
+
+  /* TILES */
+  .tile {
+    padding: 15px 18px; background: white;
+    border-radius: 14px; border: 1px solid #e5e7eb;
+  }
+  .tile-label { font-size: 10px; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 7px; font-weight: 500; }
+  .tile-value { font-size: 25px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .tile-sub { font-size: 11px; color: #9ca3af; margin-top: 5px; }
+
+  /* MAP */
+  .map-card {
+    background: white; border-radius: 14px; border: 1px solid #e5e7eb;
+    overflow: hidden; height: 468px;
+    box-shadow: 0 1px 8px rgba(0,0,0,0.05);
+  }
+  #map { width: 100%; height: 100%; }
+
+  /* CARDS */
+  .card {
+    background: white; border-radius: 14px; border: 1px solid #e5e7eb;
+    overflow: hidden; box-shadow: 0 1px 8px rgba(0,0,0,0.04);
+  }
+  .card-header {
+    padding: 12px 14px 10px; border-bottom: 1px solid #f3f4f6;
+    font-size: 11px; font-weight: 600; color: #374151;
+    text-transform: uppercase; letter-spacing: 0.8px;
+  }
+  .card-body { padding: 12px 14px; }
+
+  /* FLEET LIST */
+  .fleet-list { max-height: 272px; overflow-y: auto; }
+  .robot-row {
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 14px; cursor: pointer; transition: all 0.12s;
+    border-left: 2.5px solid transparent;
+  }
+  .robot-row:hover { background: #fafafa; }
+  .robot-row.selected { background: #f8f8f8; border-left-color: #111; }
+  .robot-badge {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 600; flex-shrink: 0;
+    border-width: 1.5px; border-style: solid;
+  }
+  .robot-name { font-size: 12px; font-weight: 600; color: #111; }
+  .robot-zone { font-size: 10px; color: #9ca3af; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .robot-meta { text-align: right; flex-shrink: 0; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    border-radius: 99px; padding: 2px 7px;
+    font-size: 9px; font-weight: 500; margin-bottom: 3px;
+  }
+  .status-dot-sm { width: 5px; height: 5px; border-radius: 50%; }
+
+  /* BATTERY BAR */
+  .batt-wrap { display: flex; align-items: center; gap: 7px; }
+  .batt-track { height: 3px; background: #e5e7eb; border-radius: 99px; overflow: hidden; }
+  .batt-fill { height: 100%; border-radius: 99px; transition: width 0.8s; }
+  .batt-pct { font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; min-width: 30px; }
+
+  /* DETAIL CARD */
+  .detail-card {
+    background: white; border-radius: 14px; border: 1px solid #e5e7eb;
+    padding: 20px; box-shadow: 0 2px 20px rgba(0,0,0,0.06);
+  }
+  .detail-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .detail-name { font-size: 15px; font-weight: 600; color: #111; }
+  .detail-id { font-size: 11px; color: #9ca3af; margin-left: 8px; }
+  .detail-zone { font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .close-btn {
+    background: none; border: 1px solid #e5e7eb; border-radius: 8px;
+    padding: 3px 10px; font-size: 12px; color: #6b7280; cursor: pointer;
+    font-family: inherit;
+  }
+  .detail-status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border-radius: 99px; padding: 4px 12px;
+    font-size: 11px; font-weight: 500; margin-bottom: 14px;
+  }
+  .detail-task {
+    font-size: 12px; color: #374151; background: #f9fafb;
+    border-radius: 10px; padding: 9px 13px; margin-bottom: 14px; line-height: 1.6;
+  }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat-box { background: #f9fafb; border-radius: 10px; padding: 10px 12px; }
+  .stat-label { font-size: 9px; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 7px; font-weight: 500; }
+  .stat-value { font-size: 18px; font-weight: 600; color: #111; }
+  .actions { display: flex; gap: 8px; }
+  .action-btn {
+    flex: 1; padding: 8px 0; border-radius: 10px; font-size: 12px;
+    font-weight: 500; cursor: pointer; font-family: inherit; border: 1px solid #e5e7eb;
+    background: white; color: #374151;
+  }
+  .action-btn.danger { border-color: #fca5a5; background: #fff1f2; color: #ff3b30; }
+
+  /* ALERTS */
+  .alert-item {
+    display: flex; gap: 10px; padding: 10px 0;
+    border-bottom: 1px solid #f3f4f6; transition: opacity 0.3s;
+  }
+  .alert-item.acked { opacity: 0.38; }
+  .alert-color-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  .alert-robot { font-size: 10px; font-weight: 600; }
+  .alert-msg { font-size: 11px; color: #374151; margin-top: 2px; line-height: 1.5; }
+  .ack-btn {
+    background: none; border: 1px solid #e5e7eb; border-radius: 7px;
+    padding: 2px 9px; font-size: 10px; color: #6b7280; cursor: pointer;
+    flex-shrink: 0; align-self: flex-start; font-weight: 500; font-family: inherit;
+  }
+
+  /* DISPATCH */
+  .dispatch-btn {
+    width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 6px;
+    background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px;
+    font-size: 12px; font-weight: 400; cursor: pointer; display: block;
+    font-family: inherit; color: #374151;
+  }
+  .dispatch-btn.danger { color: #ff3b30; }
+
+  /* FOOTER */
+  .footer {
+    margin-top: 20px; padding-top: 14px; border-top: 1px solid #e5e7eb;
+    display: flex; justify-content: space-between; font-size: 11px; color: #9ca3af;
+  }
+
+  /* Leaflet overrides */
+  .leaflet-control-attribution { font-size: 9px !important; opacity: 0.6; }
+  .leaflet-control-zoom a { font-family: -apple-system, sans-serif !important; }
+
+  /* Robot marker */
+  .r-marker {
+    width: 28px; height: 28px; border-radius: 50%; background: white;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    border-width: 2px; border-style: solid;
+    cursor: pointer; position: relative;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .r-pulse {
+    position: absolute; inset: -5px; border-radius: 50%;
+    border-width: 1.5px; border-style: solid; opacity: 0;
+    animation: rpulse 2s ease-out infinite;
+  }
+  .r-error-badge {
+    position: absolute; top: -4px; right: -4px;
+    width: 12px; height: 12px; border-radius: 50%;
+    background: #ff3b30; color: white;
+    font-size: 8px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  @keyframes rpulse {
+    0%   { transform: scale(1); opacity: 0.5; }
+    100% { transform: scale(2.2); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <span class="header-title">Mustang Fleet</span>
+    <span class="header-divider"></span>
+    <span class="header-sub">Western University · London, ON</span>
+  </div>
+  <div class="header-right">
+    <div class="alert-badge" id="alertBadge" style="display:none">
+      <div class="alert-dot"></div>
+      <span id="alertCount"></span>
+    </div>
+    <span class="live-time" id="clock">– &nbsp;·&nbsp; <span class="live-indicator">Live</span></span>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- STATS -->
+  <div class="stats-row">
+    <div class="tile">
+      <div class="tile-label">Active</div>
+      <div class="tile-value" id="tActive" style="color:#34c759">–</div>
+      <div class="tile-sub" id="tActiveS"></div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Avg Battery</div>
+      <div class="tile-value" id="tBatt">–</div>
+      <div class="tile-sub">fleet average</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Cleared</div>
+      <div class="tile-value">24.7 km</div>
+      <div class="tile-sub">paths today</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Deliveries</div>
+      <div class="tile-value" id="tDel">–</div>
+      <div class="tile-sub">completed today</div>
+    </div>
+    <div class="tile">
+      <div class="tile-label">Conditions</div>
+      <div class="tile-value" style="color:#007aff">−8°C</div>
+      <div class="tile-sub">London ON · light snow</div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main-grid">
+
+    <!-- LEFT -->
+    <div class="left-col">
+      <div class="map-card"><div id="map"></div></div>
+      <div id="detailPanel" style="display:none"></div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right-col">
+
+      <div class="card">
+        <div class="card-header">Fleet</div>
+        <div class="fleet-list" id="fleetList"></div>
+      </div>
+
+      <div class="card card-body">
+        <div style="font-size:11px;font-weight:600;color:#374151;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:4px;">Alerts</div>
+        <div id="alertsList"></div>
+      </div>
+
+      <div class="card card-body">
+        <div style="font-size:11px;font-weight:600;color:#374151;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">Dispatch</div>
+        <button class="dispatch-btn" onclick="dispatch('Deploy all idle robots')">Deploy all idle robots</button>
+        <button class="dispatch-btn danger" onclick="dispatch('Recall fleet to depots')">Recall fleet to depots</button>
+        <button class="dispatch-btn" onclick="dispatch('Refill salt reservoirs')">Refill salt reservoirs</button>
+        <button class="dispatch-btn" onclick="dispatch('Run full diagnostics')">Run full diagnostics</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>Mustang Fleet · Western University Lab 22</span>
+    <span id="footerDate"></span>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────────────────
+const ST = {
+  active:   { label:'Active',   dot:'#34c759', bg:'#f0fdf4', text:'#15803d' },
+  idle:     { label:'Idle',     dot:'#ff9f0a', bg:'#fff7ed', text:'#c2410c' },
+  charging: { label:'Charging', dot:'#007aff', bg:'#eff6ff', text:'#1d4ed8' },
+  error:    { label:'Error',    dot:'#ff3b30', bg:'#fff1f2', text:'#be123c' },
+};
+
+// Real Western University campus patrol routes
+const ROUTES = [
+  // R-01: UC → Middlesex loop
+  [[43.0100,-81.2760],[43.0108,-81.2752],[43.0118,-81.2745],[43.0120,-81.2730],[43.0110,-81.2722],[43.0100,-81.2725],[43.0093,-81.2735],[43.0093,-81.2748],[43.0100,-81.2760]],
+  // R-02: Thames Hall → UCC → Social Sciences
+  [[43.0072,-81.2758],[43.0080,-81.2750],[43.0088,-81.2745],[43.0095,-81.2748],[43.0100,-81.2758],[43.0092,-81.2765],[43.0082,-81.2765],[43.0072,-81.2758]],
+  // R-03: Somerville area (charging, minimal movement)
+  [[43.0063,-81.2778],[43.0065,-81.2765],[43.0068,-81.2750],[43.0065,-81.2738],[43.0060,-81.2748],[43.0058,-81.2762],[43.0063,-81.2778]],
+  // R-04: University Hospital perimeter
+  [[43.0155,-81.2768],[43.0148,-81.2748],[43.0142,-81.2728],[43.0150,-81.2718],[43.0160,-81.2728],[43.0162,-81.2750],[43.0155,-81.2768]],
+  // R-05: Alumni Hall → WSRC
+  [[43.0112,-81.2842],[43.0100,-81.2838],[43.0090,-81.2840],[43.0085,-81.2832],[43.0095,-81.2825],[43.0108,-81.2828],[43.0112,-81.2842]],
+  // R-06: Natural Sciences (error — barely moves)
+  [[43.0098,-81.2712],[43.0099,-81.2714],[43.0097,-81.2710],[43.0098,-81.2712]],
+  // R-07: WSC → Biology
+  [[43.0100,-81.2685],[43.0108,-81.2678],[43.0116,-81.2675],[43.0110,-81.2682],[43.0103,-81.2688],[43.0100,-81.2685]],
+  // R-08: Elborn College → Lambton
+  [[43.0130,-81.2732],[43.0138,-81.2742],[43.0143,-81.2758],[43.0148,-81.2770],[43.0142,-81.2775],[43.0135,-81.2762],[43.0130,-81.2748],[43.0130,-81.2732]],
+];
+
+const ROBOT_META = [
+  { id:'R-01', name:'Mustang I',    zone:'University College',        status:'active',   battery:87, task:'Snow clearing – UC Hill path',          salt:72, deliveries:14, speed:2.1 },
+  { id:'R-02', name:'Mustang II',   zone:'Thames Hall',               status:'active',   battery:64, task:'Delivery – Lab supplies to Thames 204',  salt:55, deliveries:21, speed:1.8 },
+  { id:'R-03', name:'Mustang III',  zone:'Somerville House',          status:'charging', battery:23, task:'Charging – Depot A',                      salt:10, deliveries:9,  speed:0   },
+  { id:'R-04', name:'Mustang IV',   zone:'University Hospital',       status:'active',   battery:91, task:'Snow clearing – Hospital perimeter',      salt:80, deliveries:18, speed:2.3 },
+  { id:'R-05', name:'Mustang V',    zone:'Alumni Hall / WSRC',        status:'idle',     battery:78, task:'Awaiting dispatch',                       salt:65, deliveries:7,  speed:0   },
+  { id:'R-06', name:'Mustang VI',   zone:'Natural Sciences Centre',   status:'error',    battery:45, task:'⚠ Obstacle detected – path blocked',      salt:40, deliveries:4,  speed:0   },
+  { id:'R-07', name:'Mustang VII',  zone:'Western Science Centre',    status:'active',   battery:56, task:'Delivery – Medical supplies to WSC',      salt:48, deliveries:11, speed:1.5 },
+  { id:'R-08', name:'Mustang VIII', zone:'Elborn → Lambton corridor', status:'active',   battery:38, task:'Snow clearing – Elborn to Lambton',       salt:32, deliveries:6,  speed:1.9 },
+];
+
+let ALERTS = [
+  { id:1, robot:'R-06', type:'error',   msg:'Obstacle detected at Natural Sciences Centre. Manual review needed.', time:'09:14', ack:false },
+  { id:2, robot:'R-03', type:'warning', msg:'Battery critical (23%). Returning to Depot A.',                       time:'09:08', ack:false },
+  { id:3, robot:'R-02', type:'info',    msg:'Salt reservoir at 55% – schedule refill within 2 missions.',          time:'08:55', ack:true  },
+];
+
+// Initialise robot state
+let robots = ROBOT_META.map((m, i) => ({
+  ...m,
+  route: ROUTES[i],
+  routeIdx: 0,
+  t: Math.random() * 0.8,
+  lat: ROUTES[i][0][0],
+  lng: ROUTES[i][0][1],
+}));
+
+let selectedId = null;
+
+// ── MAP INIT ─────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [43.0096, -81.2736],
+  zoom: 15,
+  zoomControl: false,
+});
+
+// High-quality CARTO light map — 1:1 real Western campus
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd',
+  maxZoom: 20,
+}).addTo(map);
+
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+// ── ROBOT MARKERS ────────────────────────────────────────────────────────────
+const markers = {};
+const routeLines = {};
+
+robots.forEach((r, i) => {
+  const st = ST[r.status];
+
+  // Route polyline
+  const line = L.polyline(r.route, {
+    color: st.dot, weight: 2.5, opacity: 0.3, dashArray: '5 6',
+  }).addTo(map);
+  routeLines[r.id] = line;
+
+  // Marker
+  const icon = makeIcon(r, false);
+  const marker = L.marker([r.lat, r.lng], { icon, zIndexOffset: 500 })
+    .addTo(map)
+    .on('click', () => selectRobot(r.id === selectedId ? null : r.id));
+  markers[r.id] = marker;
+});
+
+function makeIcon(robot, isSelected) {
+  const st = ST[robot.status];
+  const num = robot.id.split('-')[1];
+  const border = isSelected ? '#111' : st.dot;
+  const color  = isSelected ? '#111' : st.dot;
+  const pulse  = robot.status === 'active'
+    ? `<div class="r-pulse" style="border-color:${st.dot}"></div>` : '';
+  const errBadge = robot.status === 'error'
+    ? `<div class="r-error-badge">!</div>` : '';
+  return L.divIcon({
+    className: '',
+    html: `<div class="r-marker" style="border-color:${border};color:${color};${isSelected?'box-shadow:0 0 0 3px rgba(0,0,0,0.15)':''}">
+      ${pulse}${num}${errBadge}
+    </div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+// ── ANIMATION LOOP ───────────────────────────────────────────────────────────
+const STEP = 0.007;
+
+setInterval(() => {
+  robots = robots.map(r => {
+    if (r.status === 'charging') return { ...r, battery: Math.min(100, r.battery + 0.18) };
+    if (r.status === 'error' || r.status === 'idle') return r;
+    let { t, routeIdx, route } = r;
+    t += STEP + Math.random() * 0.003;
+    if (t >= 1) { t = 0; routeIdx = (routeIdx + 1) % (route.length - 1); }
+    const a = route[routeIdx], b = route[(routeIdx + 1) % route.length];
+    return {
+      ...r, t, routeIdx,
+      lat: a[0] + (b[0] - a[0]) * t,
+      lng: a[1] + (b[1] - a[1]) * t,
+      battery: Math.max(5, r.battery - 0.035),
+    };
+  });
+
+  // Update markers
+  robots.forEach(r => {
+    const m = markers[r.id];
+    if (!m) return;
+    m.setLatLng([r.lat, r.lng]);
+    m.setIcon(makeIcon(r, r.id === selectedId));
+  });
+
+  render();
+}, 160);
+
+// ── CLOCK ───────────────────────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('clock').innerHTML =
+    new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'}) +
+    ' &nbsp;·&nbsp; <span class="live-indicator">Live</span>';
+}, 1000);
+
+document.getElementById('footerDate').textContent =
+  'Simulation · ' + new Date().toLocaleDateString();
+
+// ── SELECT ROBOT ─────────────────────────────────────────────────────────────
+function selectRobot(id) {
+  selectedId = id;
+  render();
+  if (id) {
+    const r = robots.find(x => x.id === id);
+    if (r) map.panTo([r.lat, r.lng], { animate: true, duration: 0.5 });
+  }
+}
+
+// ── BATTERY BAR HTML ─────────────────────────────────────────────────────────
+function battHTML(pct, width) {
+  const color = pct > 50 ? '#34c759' : pct > 20 ? '#ff9f0a' : '#ff3b30';
+  return `<div class="batt-wrap">
+    <div class="batt-track" style="width:${width}px">
+      <div class="batt-fill" style="width:${Math.round(pct)}%;background:${color}"></div>
+    </div>
+    <span class="batt-pct" style="color:${color}">${Math.round(pct)}%</span>
+  </div>`;
+}
+
+// ── RENDER ───────────────────────────────────────────────────────────────────
+function render() {
+  const active  = robots.filter(r => r.status === 'active').length;
+  const avgBatt = Math.round(robots.reduce((s, r) => s + r.battery, 0) / robots.length);
+  const totalDel= robots.reduce((s, r) => s + r.deliveries, 0);
+  const unacked = ALERTS.filter(a => !a.ack).length;
+
+  // Stats
+  document.getElementById('tActive').textContent = active;
+  document.getElementById('tActiveS').textContent = `of ${robots.length} robots`;
+  const battEl = document.getElementById('tBatt');
+  battEl.textContent = avgBatt + '%';
+  battEl.style.color = avgBatt > 50 ? '#111' : '#ff9f0a';
+  document.getElementById('tDel').textContent = totalDel;
+
+  // Alert badge
+  const badge = document.getElementById('alertBadge');
+  if (unacked > 0) {
+    badge.style.display = 'flex';
+    document.getElementById('alertCount').textContent = unacked + ' alert' + (unacked > 1 ? 's' : '');
+  } else {
+    badge.style.display = 'none';
+  }
+
+  // Fleet list
+  const fl = document.getElementById('fleetList');
+  fl.innerHTML = robots.map(r => {
+    const st  = ST[r.status];
+    const sel = r.id === selectedId;
+    return `<div class="robot-row${sel?' selected':''}" onclick="selectRobot('${sel ? '' : r.id}')">
+      <div class="robot-badge" style="border-color:${st.dot};color:${st.dot}">${r.id.split('-')[1]}</div>
+      <div style="flex:1;min-width:0">
+        <div class="robot-name">${r.name}</div>
+        <div class="robot-zone">${r.zone}</div>
+      </div>
+      <div class="robot-meta">
+        <div class="status-pill" style="background:${st.bg};color:${st.text}">
+          <div class="status-dot-sm" style="background:${st.dot}"></div>${st.label}
+        </div>
+        ${battHTML(r.battery, 54)}
+      </div>
+    </div>`;
+  }).join('');
+
+  // Detail panel
+  const dp = document.getElementById('detailPanel');
+  if (selectedId) {
+    const r  = robots.find(x => x.id === selectedId);
+    const st = ST[r.status];
+    dp.style.display = 'block';
+    dp.innerHTML = `<div class="detail-card">
+      <div class="detail-header">
+        <div>
+          <span class="detail-name">${r.name}</span>
+          <span class="detail-id">${r.id}</span>
+          <div class="detail-zone">${r.zone}</div>
+        </div>
+        <button class="close-btn" onclick="selectRobot(null)">✕</button>
+      </div>
+      <div class="detail-status-pill" style="background:${st.bg};color:${st.text}">
+        <div style="width:6px;height:6px;border-radius:50%;background:${st.dot}"></div>
+        ${st.label}${r.speed > 0 ? ' · ' + r.speed.toFixed(1) + ' m/s' : ''}
+      </div>
+      <div class="detail-task">${r.task}</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-label">Battery</div>${battHTML(r.battery, 72)}</div>
+        <div class="stat-box"><div class="stat-label">Salt Level</div>${battHTML(r.salt, 72)}</div>
+        <div class="stat-box"><div class="stat-label">Deliveries</div><div class="stat-value">${r.deliveries}</div></div>
+      </div>
+      <div class="actions">
+        <button class="action-btn" onclick="alert('Recall → ${r.name}')">Recall</button>
+        <button class="action-btn" onclick="alert('Override → ${r.name}')">Override</button>
+        <button class="action-btn danger" onclick="alert('E-Stop → ${r.name}')">E-Stop</button>
+      </div>
+    </div>`;
+  } else {
+    dp.style.display = 'none';
+  }
+
+  // Alerts
+  const al = document.getElementById('alertsList');
+  const COL = { error:'#ff3b30', warning:'#ff9f0a', info:'#007aff' };
+  al.innerHTML = ALERTS.map(a => {
+    const c = COL[a.type];
+    return `<div class="alert-item${a.ack?' acked':''}">
+      <div class="alert-color-dot" style="background:${c}"></div>
+      <div style="flex:1">
+        <div class="alert-robot" style="color:${c}">${a.robot} · ${a.time}</div>
+        <div class="alert-msg">${a.msg}</div>
+      </div>
+      ${!a.ack ? `<button class="ack-btn" onclick="ackAlert(${a.id})">Ack</button>` : ''}
+    </div>`;
+  }).join('');
+
+  if (ALERTS.every(a => a.ack)) {
+    al.innerHTML = '<p style="font-size:11px;color:#9ca3af;padding-top:10px">All clear.</p>';
+  }
+}
+
+function ackAlert(id) {
+  ALERTS = ALERTS.map(a => a.id === id ? { ...a, ack: true } : a);
+  render();
+}
+
+function dispatch(cmd) {
+  alert('Command issued: ' + cmd);
+}
+
+// Initial render
+render();
+</script>
+</body>
+</html>
